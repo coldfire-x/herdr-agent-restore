@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "Agent restore",
+  "palette": [{ "title": "Agent restore: remove hooks", "command": "agent-restore.uninstall" }]
+}

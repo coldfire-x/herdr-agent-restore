@@ -1,0 +1,49 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.example-tool/codex-state.sh\" session",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.example-tool/hook.sh start",
+            "timeout": 10,
+            "statusMessage": "Reporting status"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.example-tool/hook.sh pre-tool",
+            "timeout": 10,
+            "statusMessage": "Reporting status"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.example-tool/hook.sh stop",
+            "timeout": 10,
+            "statusMessage": "Reporting status"
+          }
+        ]
+      }
+    ]
+  }
+}

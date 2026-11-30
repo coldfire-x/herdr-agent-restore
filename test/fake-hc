@@ -1,0 +1,12 @@
+#!/bin/sh
+# Fake `hc` for tests: answers from canned JSON in $FAKE_HC_DIR.
+# __WRAPPER_PID__ in a canned file is replaced by the pid in $FAKE_HC_DIR/wrapper.pid.
+[ -n "$HC_SOCKET" ] && [ "$HC_SOCKET" = "$HC_TERMINAL_SOCKET" ] || { echo "fake hc: HC_SOCKET not set" >&2; exit 2; }
+case "$1 $2" in
+  "server status") file="$FAKE_HC_DIR/status.json" ;;
+  get\ *) file="$FAKE_HC_DIR/get-$2.json" ;;
+  *) echo "fake hc: unexpected $*" >&2; exit 2 ;;
+esac
+[ -f "$file" ] || { echo "fake hc: no $file" >&2; exit 1; }
+pid=$(cat "$FAKE_HC_DIR/wrapper.pid" 2>/dev/null || echo 0)
+sed "s/__WRAPPER_PID__/$pid/g" "$file"
