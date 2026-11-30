@@ -143,7 +143,7 @@ test("native codex under its node launcher is recorded", () => {
   const rec = readRecord();
   assert.equal(rec.session, "X");
   assert.equal(rec.agent_pid, Number(readFileSync(join(hcDir, "wrapper.pid"), "utf8")));
-  assert.deepEqual(rec.argv, ["node", launcher, "--no-daemon"]);
+  assert.deepEqual(rec.argv, ["codex", "--no-daemon"]);
 });
 
 test("print mode seen by ps is skipped", () => {

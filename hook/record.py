@@ -169,6 +169,19 @@ def find_agent(agent, info):
     return pid, list(argv or []), run[0][1]
 
 
+def canonical_argv(agent, argv):
+    """argv with the agent's own name in front: `/…/node /…/codex.js -m x` -> `codex -m x`.
+
+    Install paths change (node upgrades, reinstalls); the resume command uses
+    the name anyway, so the record shouldn't hold the path.
+    """
+    words = [w for w in argv if isinstance(w, str)] if isinstance(argv, list) else []
+    for i, w in enumerate(words):
+        if program(w) == agent:
+            return [agent, *words[i + 1:]]
+    return [agent]
+
+
 def is_interactive(agent, argv):
     if agent == "codex":
         return "exec" not in argv
@@ -216,7 +229,7 @@ def start(agent, hook):
         "term_pid": info.get("pid"),
         "term_created_ms": info.get("created_ms"),
         "agent_pid": agent_pid,
-        "argv": argv,
+        "argv": canonical_argv(agent, argv),
         "updated_ms": int(time.time() * 1000),
     }
     write_atomic(path, json.dumps(record))
@@ -339,7 +352,7 @@ def adopt(core, terminal):
         "term_pid": info.get("pid"),
         "term_created_ms": info.get("created_ms"),
         "agent_pid": pid,
-        "argv": argv,
+        "argv": canonical_argv(agent, argv),
         "updated_ms": int(time.time() * 1000),
         "adopted": True,
     }

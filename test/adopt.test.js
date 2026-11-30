@@ -76,7 +76,7 @@ test("adopts a running codex from the session log it holds open", () => {
   assert.equal(rec.cwd, "/proj");
   assert.equal(rec.term_pid, 999998);
   assert.equal(rec.agent_pid, pid);
-  assert.deepEqual(rec.argv, ["/x/codex", "--no-daemon", "-m", "gpt-5"]);
+  assert.deepEqual(rec.argv, ["codex", "--no-daemon", "-m", "gpt-5"]);
   assert.equal(rec.adopted, true);
 });
 
@@ -144,4 +144,12 @@ test("skips: no foreground, shell in front, print mode, other core, unsafe ids",
   adopt();
   assert.equal(existsSync(recordFile()), false);
   assert.equal(existsSync(stateDir("C2")), false);
+});
+
+test("recorded argv starts with the agent's name, not its install path", () => {
+  // codex via its node launcher: the session log is found through the launcher's pid.
+  const pid = holding(rollout(S1));
+  canGet("t12", { pid, argv: ["/Users/u/.nvm/versions/node/v22.22.0/bin/node", "/Users/u/.nvm/x/codex.js", "--model", "o3"], cwd: "/proj", name: "node" });
+  adopt();
+  assert.deepEqual(JSON.parse(readFileSync(recordFile(), "utf8")).argv, ["codex", "--model", "o3"]);
 });
