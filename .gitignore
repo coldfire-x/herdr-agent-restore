@@ -1,0 +1,5 @@
+.scratch/
+.superpowers/
+node_modules/
+jsconfig.json
+*.d.ts
