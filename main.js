@@ -88,6 +88,7 @@ async function installHooks() {
         next = spec.shape === "agy" ? installAgy(file.json, events) : installNested(file.json, events);
       } catch (e) {
         notify({ title: TITLE, body: `Left ${file.path} alone: ${e.message}`, level: "warning" });
+        await logError(`install ${agent}: left ${file.path} alone: ${e?.message ?? e}`);
         continue;
       }
       if (file.json !== null && same(next, file.json)) continue;

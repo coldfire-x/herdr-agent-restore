@@ -106,3 +106,17 @@ test("install rejects shapes it cannot safely edit", () => {
   assert.throws(() => installAgy([], { SessionStart: cmd }), /unexpected shape in hooks file: /);
   assert.throws(() => installAgy({ "agent-restore": [] }, { SessionStart: cmd }), /unexpected shape in hooks file: /);
 });
+
+test("works without structuredClone (Herdr runs mods on QuickJS)", async () => {
+  const saved = globalThis.structuredClone;
+  delete globalThis.structuredClone;
+  try {
+    const mod = await import(`../lib/hookfiles.js?noclone=${Date.now()}`);
+    const f = fixture("claude-settings.json");
+    const installed = mod.installNested(f, events);
+    assert.deepEqual(mod.uninstallNested(installed), f);
+    assert.equal(mod.installAgy({}, { SessionStart: cmd })["agent-restore"].SessionStart[0].command, cmd);
+  } finally {
+    globalThis.structuredClone = saved;
+  }
+});
