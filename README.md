@@ -18,6 +18,11 @@ restarts.
   its folder first if needed.
 - Before typing it clears the shell's input line (Ctrl-U), so a half-typed
   command is never run together with the resume command.
+- Claude and Codex sessions the hooks never saw (running since before you
+  installed the mod, or started while Codex hadn't trusted the hook yet) are
+  picked up from the agents' own files: Claude's `~/.claude/sessions/<pid>.json`,
+  and the session log a running Codex keeps open. A terminal is only picked up
+  when exactly one session matches, and an existing record is never replaced.
 - An agent you quit yourself in a still-running shell is never resumed.
 - About 20 seconds later it shows one notification: how many sessions came
   back, and which didn't start or couldn't be typed (after 3 tries).
@@ -95,8 +100,11 @@ rm -rf ~/.local/state/herdr-agent-restore
   running at that time (the app is closed and you use `hc attach`, or a layout
   without the floating block is shown), it may be resumed once. Quitting
   Claude with Ctrl-C or Ctrl-D was not checked live.
-- A session is only recorded once its agent's session-start hook ran (Codex
-  fires it on the first prompt).
+- agy sessions are only recorded by agy's hook: an agy started before the mod
+  was installed isn't picked up.
+- The mod is usually installed as a symlink, and Herdr doesn't reload a mod
+  edited through one: after updating it, switch layouts and back, or restart
+  Herdr.
 
 ## State and errors
 

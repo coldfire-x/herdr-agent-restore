@@ -7,6 +7,7 @@ Mod use:
     record.py list <core>                                  print a JSON array of records
     record.py drop <core> <terminal>                       delete a record
     record.py touch <core> <terminal> <term_pid> <agent_pid>  update a record's pids
+    record.py adopt <core> <terminal>                      record an agent already running there
 
 Always exits 0. Prints `{}` for agy (its hooks need a JSON object), nothing
 otherwise. Errors go to errors.log in the state folder (last 200 lines).
@@ -76,8 +77,10 @@ def hc_json(*args):
     if remaining <= 0:
         raise TimeoutError("hc time budget spent")
     env = dict(os.environ)
-    # hc reads its socket from HC_SOCKET; the agent's terminal provides HC_TERMINAL_SOCKET.
-    env["HC_SOCKET"] = os.environ.get("HC_TERMINAL_SOCKET", "")
+    # hc reads its socket from HC_SOCKET; an agent's terminal provides HC_TERMINAL_SOCKET.
+    # Called by the mod (adopt) there is none: hc then uses the app's own core.
+    if os.environ.get("HC_TERMINAL_SOCKET"):
+        env["HC_SOCKET"] = os.environ["HC_TERMINAL_SOCKET"]
     out = subprocess.run(
         ["hc", *args, "--json"], env=env, stdin=subprocess.DEVNULL,
         capture_output=True, text=True, timeout=remaining, check=True,
@@ -269,6 +272,81 @@ def touch(core, terminal, term_pid, agent_pid):
     write_atomic(path, json.dumps(record))
 
 
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+ROLLOUT = re.compile(r"/rollout-[0-9T-]+-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$")
+
+
+def child_pids(pid):
+    out = subprocess.run(["pgrep", "-P", str(pid)], stdin=subprocess.DEVNULL,
+                         capture_output=True, text=True, timeout=HC_BUDGET_S).stdout
+    return [int(p) for p in out.split() if p.isdigit()]
+
+
+def codex_session(pid):
+    """The one Codex session log the process (or its direct children) holds open, else None."""
+    pids = [pid, *child_pids(pid)]
+    out = subprocess.run(["lsof", "-Fn", "-p", ",".join(map(str, pids))], stdin=subprocess.DEVNULL,
+                         capture_output=True, text=True, timeout=HC_BUDGET_S).stdout
+    found = {m.group(1) for line in out.splitlines() if line.startswith("n") for m in [ROLLOUT.search(line)] if m}
+    return found.pop() if len(found) == 1 else None
+
+
+def claude_session(pid):
+    """Claude Code writes ~/.claude/sessions/<pid>.json with the running session's id."""
+    config = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    try:
+        with open(os.path.join(config, "sessions", f"{pid}.json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("pid") != pid or data.get("kind", "interactive") != "interactive":
+        return None
+    return data.get("sessionId")
+
+
+def adopt(core, terminal):
+    """Record the agent already running in a terminal that has no record (mod use).
+
+    Covers agents started before the hooks were installed, or while Codex hadn't
+    trusted them yet. Never replaces a record: those belong to the hooks and to a
+    pending restore.
+    """
+    path = record_path(core, terminal)
+    if os.path.exists(path):
+        return
+    if hc_json("server", "status")["core"]["id"] != core:
+        return
+    info = hc_json("get", terminal)
+    fg = info.get("foreground") or {}
+    pid, argv = fg.get("pid"), fg.get("argv")
+    if not isinstance(pid, int) or pid == info.get("pid") or not isinstance(argv, list):
+        return
+    agent = agent_of(argv)
+    if agent not in ("claude", "codex") or not is_interactive(agent, argv):
+        return
+    session = claude_session(pid) if agent == "claude" else codex_session(pid)
+    cwd = fg.get("cwd") or info.get("cwd")
+    if not isinstance(session, str) or not SESSION_ID.fullmatch(session):
+        return
+    if not isinstance(cwd, str) or CONTROL.search(cwd):
+        return
+    record = {
+        "agent": agent,
+        "session": session,
+        "cwd": cwd,
+        "terminal": terminal,
+        "core": core,
+        "term_pid": info.get("pid"),
+        "term_created_ms": info.get("created_ms"),
+        "agent_pid": pid,
+        "argv": argv,
+        "updated_ms": int(time.time() * 1000),
+        "adopted": True,
+    }
+    if not os.path.exists(path):
+        write_atomic(path, json.dumps(record))
+
+
 def main(args):
     if args[:1] == ["list"] and len(args) == 2:
         list_records(args[1])
@@ -276,6 +354,8 @@ def main(args):
         drop(*args[1:])
     elif args[:1] == ["touch"] and len(args) == 5:
         touch(*args[1:])
+    elif args[:1] == ["adopt"] and len(args) == 3:
+        adopt(*args[1:])
     elif len(args) == 2 and args[0] in AGENTS and args[1] in ("start", "end"):
         # The hooks are global: agents running outside Herdr have nothing to record.
         if not (os.environ.get("HC_TERMINAL_ID") and os.environ.get("HC_TERMINAL_SOCKET")):

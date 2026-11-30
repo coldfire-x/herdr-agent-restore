@@ -6,6 +6,7 @@ import { View, div } from "gpui-kit";
 import { exec, hc, home, appHome, checking, readTextFile, writeTextFile, terminals, panes, spaces, machines, notify, nextCommand } from "herdr";
 import { AGENT_HOOKS, hookCommand, installNested, installAgy, uninstallNested, uninstallAgy } from "./lib/hookfiles.js";
 import { newState, notReady, plan, sendResult, onConfirm, takeBatch, outcome } from "./lib/pass.js";
+import { adoptCandidates } from "./lib/adopt.js";
 import { APPEND_LOG } from "./lib/log.js";
 
 const TICK_MS = 3000;
@@ -136,6 +137,7 @@ export default class AgentRestore extends View {
     this.core = null;
     this.busy = false;
     this.state = newState();
+    this.adoptTried = new Map();
     this.confirm = null;
 
     if (this.real) {
@@ -225,7 +227,6 @@ export default class AgentRestore extends View {
       return;
     }
     const records = JSON.parse(r.stdout || "[]");
-    if (!records.length) return;
 
     const all = this.localTerminals();
     if (!all.length) {
@@ -234,6 +235,15 @@ export default class AgentRestore extends View {
     }
     const terms = new Map(all.map((t) => [t.address, { state: t.state, pid: t.pid, created_ms: t.created_ms, cwd: t.cwd, foreground: t.foreground ?? null }]));
     const paned = new Set(panes().map((p) => p.terminal).filter(Boolean));
+
+    // Agents the hooks never recorded (running since before install, or Codex
+    // before it trusted the hook): record them from their own session files.
+    const recorded = new Set(records.map((rec) => rec.terminal));
+    for (const terminal of adoptCandidates(terms, paned, recorded, this.adoptTried, Date.now())) {
+      const a = await exec("python3", [recordPy(), "adopt", core, terminal]);
+      if (a.code !== 0) await logError(`record.py adopt ${terminal} failed (${a.code}): ${a.stderr.trim()}`);
+    }
+    if (!records.length) return;
     const { resume, drop } = plan(this.state, records, terms, paned, Date.now());
     for (const terminal of drop) await exec("python3", [recordPy(), "drop", core, terminal]);
 
