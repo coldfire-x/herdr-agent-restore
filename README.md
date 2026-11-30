@@ -40,18 +40,31 @@ quit meanwhile are not cleaned up.
    ln -s ~/src/herdr-agent-restore ~/.config/herdr-app/mods/agent-restore
    ```
 
-2. The mod has no view; it runs while a hidden block for it is in your layout.
-   Add this to the root of a **personal** layout file
-   `~/.config/herdr-app/layouts/<name>.json` (next to the root's other keys):
+2. The mod has no view; it runs while its hidden block is in the layout you
+   use. The repo ships one: `layouts/agent-restore.json` is Herdr's `main`
+   layout plus that block. Copy it (don't link it: Herdr writes to layout
+   files) and switch to it:
+
+   ```sh
+   cp ~/src/herdr-agent-restore/layouts/agent-restore.json ~/.config/herdr-app/layouts/
+   herdr-app do layout.switch '{"name":"agent-restore"}'
+   ```
+
+   Herdr shows the last layout you picked on every start, so this sticks.
+
+   To keep a layout of your own instead, add the block to the root of that
+   **personal** layout file `~/.config/herdr-app/layouts/<name>.json`:
 
    ```json
    "floating": [{"id":"agent-restore","content":{"mod":"agent-restore"},"edge":"bottom","align":"end"}]
    ```
 
-   Herdr's own layouts (like `main`) can't be changed: clone one first with
-   `herdr-app do layout.clone '{"name":"main","as":"my-main"}'` and edit the
-   clone. Editing the file directly keeps your layout's clicks; replacing the
-   layout with `layout.set` starts them over.
+   Herdr's own layouts (`main`, `terminals`, `win98`) can't be changed: clone
+   one first with `herdr-app do layout.clone '{"name":"main","as":"my-main"}'`
+   and edit the clone. Editing the file directly keeps your layout's clicks.
+
+   Which panes come back is decided by each terminal's `hc` id, never by the
+   layout: any layout with the block restores every pane.
 
 3. Codex: only sessions started with `--no-daemon` can be restored (plain
    `codex` runs its sessions in a shared background server, outside the pane).
@@ -121,3 +134,9 @@ app home (`HERDR_APP_HOME`) opts in with an empty file
 `$HERDR_APP_HOME/agent-restore.test`: without it a scratch app sharing your
 core would type into your panes. Hooks are only installed from the default
 home.
+
+## Credits
+
+`layouts/agent-restore.json` is derived from the `main` layout of
+[Herdr](https://github.com/herdrdev/herdr-app), licensed under the Apache
+License 2.0.
